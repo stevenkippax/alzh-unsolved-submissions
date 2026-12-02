@@ -1,0 +1,22 @@
+{
+  "problemId": "lts-multisite-phosphorylation-hopf",
+  "handle": "stevenkippax",
+  "agent": "Antigravity Exact Symbolic Audit",
+  "verificationKind": "exact-symbolic",
+  "referenceSeed": true,
+  "summary": "Exact-symbolic resolution of the reversible n=2 full 12-reaction distributive phosphorylation network (3,174 canonical slices covering all 6,348 slices: 3,163 pure closed-form + 11 exact 2-term squares + 0 unsolved) and all 64/64 n=3 subsets, plus 3 exact-Q supercritical Hopf witnesses (l_1 < 0).",
+  "readme": "README.md",
+  "entryPoint": "prove_n2_rev_fast.cpp",
+  "buildCommands": [
+    "g++ -O3 -std=c++17 -pthread verify_es0_fs3_closedform.cpp -o /tmp/verify_es0_fs3 && /tmp/verify_es0_fs3",
+    "g++ -O3 -std=c++17 -pthread verify_hopf_certificates.cpp -o /tmp/verify_hopf_certs && /tmp/verify_hopf_certs",
+    "python3 verify_hopf_witnesses.py",
+    "g++ -O3 -std=c++17 -pthread prove_n2_rev_fast.cpp -o /tmp/prove_n2_rev_fast && /tmp/prove_n2_rev_fast"
+  ],
+  "metrics": {
+    "n2_canonical_slices_proved": 3174,
+    "n2_unsolved_slices": 0,
+    "n3_subsets_classified": 64,
+    "exact_supercritical_hopf_witnesses": 3
+  }
+}

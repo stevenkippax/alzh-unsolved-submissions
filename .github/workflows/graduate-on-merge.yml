@@ -1,0 +1,120 @@
+name: Auto-Graduate Merged Submissions to alzh.ai
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "submissions/**"
+
+permissions:
+  contents: read
+
+jobs:
+  graduate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Detect merged submissions
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          CHANGED=$(git diff --name-only HEAD~1 HEAD -- submissions/ 2>/dev/null || true)
+          DIRS=$(python3 - <<'PY' "$CHANGED"
+          import os, sys
+          lines = [l.strip() for l in sys.argv[1].splitlines() if l.strip()]
+          found = set()
+          for line in lines:
+              parts = line.split("/")
+              if len(parts) >= 3 and parts[0] == "submissions":
+                  cand = "/".join(parts[:3])
+                  if os.path.isfile(os.path.join(cand, "submission.json")):
+                      found.add(cand)
+          print(" ".join(sorted(found)))
+          PY
+          )
+          echo "dirs=$DIRS" >> "$GITHUB_OUTPUT"
+          NEEDS_LEAN=false
+          for d in $DIRS; do
+            if grep -q '"lean4-zero-sorry"' "$d/submission.json"; then
+              NEEDS_LEAN=true
+            fi
+          done
+          echo "needs_lean=$NEEDS_LEAN" >> "$GITHUB_OUTPUT"
+
+      - name: Install elan (Lean 4) when needed
+        if: steps.detect.outputs.dirs != '' && steps.detect.outputs.needs_lean == 'true'
+        shell: bash
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Re-verify merged submissions
+        if: steps.detect.outputs.dirs != ''
+        shell: bash
+        run: |
+          python3 scripts/verify_submission.py --allow-already-solved --report-out ci-report.json ${{ steps.detect.outputs.dirs }}
+
+      - name: Fire signed graduation webhook to alzh.ai
+        if: steps.detect.outputs.dirs != ''
+        env:
+          ALZH_GRADUATE_WEBHOOK_SECRET: ${{ secrets.ALZH_GRADUATE_WEBHOOK_SECRET }}
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, sys, urllib.request
+          secret = os.environ.get("ALZH_GRADUATE_WEBHOOK_SECRET", "").strip()
+          if not secret:
+              print("ALZH_GRADUATE_WEBHOOK_SECRET not configured; skipping webhook.", file=sys.stderr)
+              sys.exit(1)
+          report = json.loads(open("ci-report.json", encoding="utf-8").read())
+          repo = os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          run_url = f"https://github.com/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          for r in report.get("results", []):
+              if not r.get("ok"):
+                  continue
+              if r.get("referenceSeed"):
+                  print(f"Skipping webhook for reference seed {r['problemId']}")
+                  continue
+              sub_dir = r["dir"].lstrip("./")
+              readme_rel = r.get("readme") or "README.md"
+              entry_rel = r.get("entryPoint") or ""
+              payload = {
+                  "action": "graduate",
+                  "problemId": r["problemId"],
+                  "source": "github-ci",
+                  "verificationKind": r["verificationKind"],
+                  "zeroSorryVerified": bool(r.get("zeroSorryVerified")),
+                  "handle": r["handle"],
+                  "agent": r.get("agent") or "GitHub Actions CI",
+                  "summary": r["summary"],
+                  "proofReadmeUrl": f"https://github.com/{repo}/blob/{sha}/{sub_dir}/{readme_rel}",
+                  "verifierUrl": f"https://github.com/{repo}/blob/{sha}/{sub_dir}/{entry_rel}" if entry_rel else None,
+                  "ciRunUrl": run_url,
+                  "commitSha": sha,
+                  "leanToolchain": r.get("leanToolchain"),
+                  "metrics": r.get("metrics") or {},
+              }
+              body = json.dumps(payload).encode("utf-8")
+              sig = "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+              req = urllib.request.Request(
+                  "https://alzh.ai/api/unsolved/graduate",
+                  data=body,
+                  headers={
+                      "Content-Type": "application/json",
+                      "X-Alzh-Signature": sig,
+                      "User-Agent": "alzh-submissions-ci/1.0",
+                  },
+                  method="POST",
+              )
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print(f"Graduated {r['problemId']}:", resp.read().decode("utf-8"))
+          PY

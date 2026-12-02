@@ -1,0 +1,126 @@
+name: Verify Unsolved Submission
+
+on:
+  pull_request:
+    paths:
+      - "submissions/**"
+      - "scripts/verify_submission.py"
+  push:
+    branches: [main]
+    paths:
+      - "submissions/**"
+      - "scripts/verify_submission.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect submission directories to verify
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD -- submissions/ || true)
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            CHANGED=$(git diff --name-only HEAD~1 HEAD -- submissions/ 2>/dev/null || find submissions -name submission.json)
+          else
+            CHANGED=$(find submissions -name submission.json)
+          fi
+
+          DIRS=$(python3 - <<'PY' "$CHANGED"
+          import os, sys
+          lines = [l.strip() for l in sys.argv[1].splitlines() if l.strip()]
+          found = set()
+          for line in lines:
+              parts = line.split("/")
+              if len(parts) >= 3 and parts[0] == "submissions":
+                  cand = "/".join(parts[:3])
+                  if os.path.isfile(os.path.join(cand, "submission.json")):
+                      found.add(cand)
+          if not found:
+              for root, _, files in os.walk("submissions"):
+                  if "submission.json" in files:
+                      found.add(root)
+          print(" ".join(sorted(found)))
+          PY
+          )
+          echo "dirs=$DIRS" >> "$GITHUB_OUTPUT"
+          echo "Detected submission dirs: $DIRS"
+
+          NEEDS_LEAN=false
+          for d in $DIRS; do
+            if grep -q '"lean4-zero-sorry"' "$d/submission.json"; then
+              NEEDS_LEAN=true
+            fi
+          done
+          echo "needs_lean=$NEEDS_LEAN" >> "$GITHUB_OUTPUT"
+
+      - name: Install elan (Lean 4) when needed
+        if: steps.detect.outputs.needs_lean == 'true'
+        shell: bash
+        run: |
+          curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Run automated verification
+        id: verify
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_FLAGS=""
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            EXTRA_FLAGS="--allow-already-solved"
+          fi
+          python3 scripts/verify_submission.py $EXTRA_FLAGS --report-out ci-report.json ${{ steps.detect.outputs.dirs }}
+
+      - name: Comment verification report on PR
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            let report = { ok: false, results: [] };
+            if (fs.existsSync("ci-report.json")) {
+              report = JSON.parse(fs.readFileSync("ci-report.json", "utf8"));
+            }
+            const lines = [
+              report.ok
+                ? "## ✅ alzh.ai/unsolved Automated Verification Passed"
+                : "## ❌ alzh.ai/unsolved Automated Verification Failed",
+              "",
+            ];
+            for (const r of report.results) {
+              lines.push(`### \`${r.problemId || r.dir}\` (${r.verificationKind || "unknown"})`);
+              lines.push(`- Status: ${r.ok ? "**PASSED**" : "**FAILED**"}`);
+              if (r.summary) lines.push(`- Summary: ${r.summary}`);
+              if (r.issues && r.issues.length > 0) {
+                lines.push("- Issues:");
+                for (const iss of r.issues) lines.push(`  - ${iss}`);
+              }
+              lines.push("");
+            }
+            if (report.ok) {
+              lines.push("Merging this PR to `main` will automatically sign and trigger `https://alzh.ai/api/unsolved/graduate` to flip the problem to **SOLVED** in real time.");
+            }
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: lines.join("\n"),
+            });
+
+      - name: Enforce verification gate
+        if: steps.verify.outcome != 'success'
+        run: exit 1

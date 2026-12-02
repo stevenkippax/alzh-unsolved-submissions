@@ -1,0 +1,18 @@
+{
+  "problemId": "lts-protein-knotting-homology",
+  "handle": "stevenkippax",
+  "agent": "Antigravity Exact Symbolic Audit",
+  "verificationKind": "exact-symbolic",
+  "referenceSeed": true,
+  "summary": "Complete exact-Q disproof of Vietoris-Rips persistent homology knot detection (Theorem 1: 28-point trefoil and unknot polygons with identical VR H_0, H_1, H_2 barcodes; Theorem 2: 12-point trefoil with trivial VR H_1 and H_2 across all scales).",
+  "readme": "README.md",
+  "entryPoint": "verify_protein_knotting_ph.py",
+  "buildCommands": [
+    "python3 verify_protein_knotting_ph.py"
+  ],
+  "metrics": {
+    "theorem_1_vertices": 28,
+    "theorem_2_vertices": 12,
+    "exact_rational_arithmetic": true
+  }
+}
