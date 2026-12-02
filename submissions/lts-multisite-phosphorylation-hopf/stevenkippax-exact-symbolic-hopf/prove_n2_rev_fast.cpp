@@ -227,7 +227,8 @@ int main() {
         vector<SVec> results(fkeys.size());
         atomic<size_t> nxt(0);
         vector<thread> ths;
-        for (int t = 0; t < 12; ++t) {
+        int nthreads = max(1, min(4, (int)thread::hardware_concurrency()));
+        for (int t = 0; t < nthreads; ++t) {
             ths.emplace_back([&]() {
                 SVec buf;
                 while (true) {
@@ -257,8 +258,9 @@ int main() {
 
     vector<uint32_t> fkeys;
     for (auto& kv : fk_set) if (kv.first <= sym_fk(kv.first)) fkeys.push_back(kv.first);
+    int nthreads = max(1, min(4, (int)thread::hardware_concurrency()));
     cout << "[FLAT-VEC] Verifying " << fkeys.size() << " canonical slices (covers all "
-         << fk_set.size() << " slices) on 12 cores..." << endl;
+         << fk_set.size() << " slices) on " << nthreads << " threads..." << endl;
 
     // Precompute 36 pairwise species shifts for exact 2-term square fallback
     vector<array<int, 9>> shifts;
@@ -272,7 +274,7 @@ int main() {
     atomic<size_t> nxt(0), done_cnt(0), pure_closed(0), sq_fixed(0), bad_slices(0);
     mutex io_mtx;
     vector<thread> ths;
-    for (int t = 0; t < 12; ++t) {
+    for (int t = 0; t < nthreads; ++t) {
         ths.emplace_back([&]() {
             SVec P_sl, Q1_sl, Q_neg;
             P_sl.reserve(200000); Q1_sl.reserve(100000); Q_neg.reserve(100000);
