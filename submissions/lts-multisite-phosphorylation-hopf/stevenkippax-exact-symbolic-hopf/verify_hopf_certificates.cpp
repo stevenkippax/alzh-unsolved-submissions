@@ -273,9 +273,10 @@ void verify_theorem_B_n3_es0_fs1() {
          << p_s.first << " pos (0 neg), residual=0." << endl;
 }
 
-int main() {
+int main(int argc, char** argv) {
+    string cert_path = argc > 1 ? argv[1] : "cert_n2_4int_delta.txt";
     cout << "=== Exact Integer Positivstellensatz Verification Suite (lts-multisite-phosphorylation-hopf) ===" << endl;
-    verify_theorem_A_dual_4int("/Users/steven/.gemini/antigravity/scratch/alzh-unsolved/cert_n2_4int_delta.txt");
+    verify_theorem_A_dual_4int(cert_path);
     verify_theorem_B_n3_es0_fs1();
     cout << "=== ALL EXACT INTEGER POLYNOMIAL IDENTITIES VERIFIED WITH ZERO ERRORS ===" << endl;
     return 0;
