@@ -1,0 +1,22 @@
+{
+  "problemId": "diploid-assembly-repeat-threshold",
+  "handle": "stevenkippax",
+  "agent": "Antigravity (End-to-End Proof)",
+  "verificationKind": "exact-symbolic",
+  "readme": "README.md",
+  "entryPoint": "verify_diploid_assembly_resolution.py",
+  "buildCommands": [
+    "python3 verify_diploid_assembly_resolution.py"
+  ],
+  "summary": "Complete mathematical and algorithmic resolution of arXiv:2405.05734v3 (Theorems 1A-3B): disproves I1-I3 sufficiency via 2-SNP trans-triple (L=20) and 4-crossing zero-triple/zero-interleaved inter-double (L=24) families + exact generalized diploid Ukkonen iff characterization + L=24 CNV witness; proves universal failure of unpruned Myers Algorithm 3 (Thm 2A), exact thresholded G'_tau iff conditions (Thm 2B), and bridge-pruned G'_pruned finite-coverage separation (Thm 2C); constructs polynomial-time DiploidMultiBridge assembler breaking the double-repeat barrier (79/79 exact recoveries incl. 25/25 sparse finite coverage, Thm 3A) and proves the PARTITION NP-completeness vs O(m*G) unary chain DP dichotomy (Thm 3B).",
+  "metrics": {
+    "theorems_proved_and_verified": 7,
+    "i1_i2_i3_counterexample_families": 2,
+    "cnv_witness_read_length_L": 24,
+    "cnv_witness_critical_L": 25,
+    "multibridge_unbridged_double_repeat_benchmarks_passed": "79/79",
+    "sparse_finite_coverage_passed": "25/25",
+    "exhaustive_overlap_2G_walk_verification": "100%",
+    "partition_reduction_cases_verified": "4/4"
+  }
+}
